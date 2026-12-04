@@ -3,8 +3,6 @@ import Image from "next/image";
 import Footer from "@/components/Footer";
 import { TopBar } from "@/components/work/TopBar";
 import { Reveal } from "@/components/about/Reveal";
-import { Slot } from "@/components/about/Slot";
-import { ScrollStrip } from "@/components/about/ScrollStrip";
 
 export const metadata: Metadata = {
   title: "About — Siya Yang",
@@ -12,11 +10,8 @@ export const metadata: Metadata = {
 };
 
 /**
- * About: a short bio card with a portrait, ruled Currently / Previously rows,
- * and a sideways strip of captioned photos. Straight on the site's grey, no
- * case-study sheet.
- *
- * Every <Slot> is a placeholder; copy marked "Placeholder" is too.
+ * About: a short bio card with a portrait and ruled Currently / Previously
+ * rows. Straight on the site's grey, no case-study sheet.
  *
  * Arbitrary sizes are inline: the dev build skips new arbitrary classes.
  */
@@ -50,21 +45,6 @@ const OUT_OF_WORK = {
   detail:
     "When I’m not working, I’m usually hunting for a hidden gem to eat, driving somewhere just because it looks interesting, or walking around Coal Harbour with Zemo, my four-year-old Goldendoodle and full-time interruption.",
 };
-
-/**
- * Placeholder frames, one shared height with the width following each
- * frame's ratio, so the strip reads as a single line of photos. `place` is
- * the caption.
- */
-const PHOTO_H = "clamp(240px, 26vw, 400px)";
-const PHOTOS: { ratio: number; place: string; src?: string; alt?: string; zoom?: [scale: number, origin: string] }[] = [
-  { ratio: 0.75, place: "Joffre Lakes", src: "/about/lake.jpg", alt: "Siya standing on rocks at the edge of a turquoise alpine lake below a glacier" },
-  { ratio: 0.75, place: "Burnaby Mountain", src: "/about/zemo.jpg", alt: "Siya holding Zemo, a cream Goldendoodle, at sunset" },
-  { ratio: 0.75, place: "Sea to Sky", src: "/about/stump.jpg", alt: "Siya standing on a tree stump above a misty forested valley", zoom: [1.6, "58% 55%"] },
-  { ratio: 1.3, place: "Schwartz’s in Montréal", src: "/about/poutine.jpg", alt: "Smoked meat poutine piled high on a diner table" },
-  { ratio: 0.975, place: "FIFA Fan Festival in Vancouver", src: "/about/fanzone.jpg", alt: "Siya and Zemo beside a giant mirrored football at dusk", zoom: [1.3, "55% 100%"] },
-  { ratio: 0.75, place: "Coal Harbour", src: "/about/bench.webp", alt: "Siya on a bench with Zemo by a marina under a full moon" },
-];
 
 /** A ruled row: mono label on the left half, a title and one line on the right. */
 function Row({ label, title, detail }: { label: string; title: string; detail: string }) {
@@ -189,44 +169,11 @@ export default function AboutPage() {
         </div>
       </section>
 
-      {/* ── Out of work: the same row, introducing the photos below it. */}
-      <section style={{ paddingTop: "clamp(56px, 9vh, 96px)" }}>
+      {/* ── Out of work: the same row. */}
+      <section style={{ paddingBlock: "clamp(56px, 9vh, 96px)" }}>
         <Row {...OUT_OF_WORK} />
       </section>
       </div>
-
-      {/* ── Photos ────────────────────────────────────────────────────────
-          A full-bleed strip that scrolls sideways, mixed widths, each frame
-          captioned underneath. Swap each Slot for an <Image> when the photos
-          are chosen; the caption is the place it was taken. */}
-      <section style={{ paddingBlock: "clamp(72px, 12vh, 128px)" }}>
-        <ScrollStrip className="flex items-start gap-4 overflow-x-auto px-4 md:px-11">
-          {PHOTOS.map((ph, i) => (
-            <figure
-              key={i}
-              className="m-0 flex shrink-0 flex-col items-center gap-3"
-              style={{ width: `calc(${PHOTO_H} * ${ph.ratio})` }}
-            >
-              {ph.src ? (
-                <div
-                  className="relative w-full overflow-hidden rounded-xl"
-                  style={{
-                    aspectRatio: `${ph.ratio}`,
-                    boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.06), 0 10px 30px -18px rgba(0,0,0,0.25)",
-                  }}
-                >
-                  <Image src={ph.src} alt={ph.alt ?? ""} fill sizes="600px" className="object-cover" style={ph.zoom ? { transform: `scale(${ph.zoom[0]})`, transformOrigin: ph.zoom[1], objectPosition: ph.zoom[1] } : undefined} />
-                </div>
-              ) : (
-                <Slot label="Photo" ratio={`${ph.ratio}`} />
-              )}
-              <figcaption className="text-muted" style={{ fontSize: 15 }}>
-                {ph.place}
-              </figcaption>
-            </figure>
-          ))}
-        </ScrollStrip>
-      </section>
 
       <div>
       </div>
