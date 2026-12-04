@@ -270,7 +270,8 @@ export default function Hero() {
                   const isActive = i === active;
                   return (
                     <li key={c.id}>
-                      <button
+                      <ItemLink
+                        href={c.slug ? `/${c.slug}` : undefined}
                         onClick={() => goTo(i)}
                         aria-current={isActive}
                         className={`relative flex w-full items-center justify-between rounded-lg px-4 py-2 text-left transition-colors duration-300 ${
@@ -302,7 +303,7 @@ export default function Hero() {
                         >
                           {String(i + 1).padStart(2, "0")}
                         </span>
-                      </button>
+                      </ItemLink>
                     </li>
                   );
                 })}
@@ -498,4 +499,14 @@ export default function Hero() {
       </section>
     </>
   );
+}
+
+/** A project row: a link to its case study, or, with no case study yet,
+    a button that just brings its chapter up on the stage. */
+function ItemLink({
+  href,
+  onClick,
+  ...props
+}: { href?: string; onClick: () => void } & Omit<React.HTMLAttributes<HTMLElement>, "onClick">) {
+  return href ? <Link href={href} {...props} /> : <button type="button" onClick={onClick} {...props} />;
 }
