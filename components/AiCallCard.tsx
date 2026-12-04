@@ -3,7 +3,6 @@
 import Image from "next/image";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { EMAIL, useCopyEmail } from "@/components/ui/useCopyEmail";
 
 /**
  * AI Phone Ordering Agent — the playable version of Bravo's
@@ -42,21 +41,10 @@ const ERRORS: Record<string, string> = {
   invalid_name: "Add a first name, letters only.",
   consent_required: "Tick the box to confirm it's your number.",
   line_busy: "Someone else is on a call. Try again in a minute.",
-  number_cap: "That number has had its demo calls for today.",
   daily_cap: "Today's demo calls are used up. Try again tomorrow.",
   origin_not_allowed: "Calls can only be started from siyayang.xyz.",
   invalid_items: "The menu changed. Start over and pick your items again.",
   call_failed: "The call couldn't be placed. Check the number and try again.",
-};
-
-/** Set once this browser has placed its call; the server's per-number cap is the real limit. */
-const USED_KEY = "ai-call-used";
-const usedBefore = () => {
-  try {
-    return localStorage.getItem(USED_KEY) === "1";
-  } catch {
-    return false;
-  }
 };
 
 const DONE = new Set(["completed", "failed", "busy", "no-answer", "canceled"]);
@@ -100,9 +88,6 @@ export default function AiCallCard() {
   const [phone, setPhone] = useState("");
   const [name, setName] = useState("");
   const [consent, setConsent] = useState(false);
-  // Out of attempts: shown in place of the call form.
-  const [limited, setLimited] = useState(false);
-  useEffect(() => setLimited(usedBefore()), []);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [call, setCall] = useState<CallState | null>(null);
@@ -182,17 +167,11 @@ export default function AiCallCard() {
       const d = await r.json();
       if (!d.ok) throw new Error(d.error);
       setCallId(d.callId);
-      try {
-        localStorage.setItem(USED_KEY, "1");
-      } catch {
-        /* private mode: the server's cap still applies */
-      }
       setCall(null);
       setStep("call");
     } catch (e) {
       const code = e instanceof Error ? e.message : "";
-      if (code === "number_cap") setLimited(true);
-      else setError(ERRORS[code] ?? "Couldn't start the call. Try again in a moment.");
+      setError(ERRORS[code] ?? "Couldn't start the call. Try again in a moment.");
     } finally {
       setSending(false);
     }
@@ -242,7 +221,6 @@ export default function AiCallCard() {
     setCall(null);
     setError(null);
     setConsent(false);
-    setLimited(usedBefore());
   }
 
   return (
@@ -254,7 +232,7 @@ export default function AiCallCard() {
       <div className="flex flex-1 flex-col font-display md:pl-7" style={{ gap: 12, color: INK, maxWidth: 640 }}>
         {/* Matches PER_NUMBER_DAILY_CAP=1 on voice-server — keep the two in step. */}
         <p className="font-mono uppercase" style={{ fontSize: 11, letterSpacing: "0.14em", color: MUTED }}>
-          Live experiment · 1 call per visitor
+          Live experiment
         </p>
         {/* Wide enough to sit on one line when there's room; balanced if it
             has to wrap, so it never leaves "you?" alone on line two. */}
@@ -349,10 +327,6 @@ export default function AiCallCard() {
             // Anchored to the bottom like the other steps; the 61px floor keeps
             // a long order clear of the reset button.
             <div className="flex flex-col" style={{ marginTop: "auto", paddingTop: 61, gap: 12 }}>
-              {limited ? (
-                <UsedUp phone={phone} />
-              ) : (
-              <>
               <Sheet gap={24}>
                 {picked.map((m) => (
                   <div key={m.id} className="flex items-center justify-between" style={{ gap: 12 }}>
@@ -430,18 +404,11 @@ export default function AiCallCard() {
               >
                 {sending ? (awake ? "Calling…" : "Waking up the line…") : "Call me"}
               </button>
-              </>
-              )}
-              {/* TEMP-DEV: see simulateCall(). Neither button renders outside development. */}
+              {/* TEMP-DEV: see simulateCall(). Never renders outside development. */}
               {process.env.NODE_ENV === "development" && (
                 <div className="flex justify-center" style={{ gap: 16 }}>
-                  {!limited && (
-                    <button type="button" onClick={simulateCall} className="underline underline-offset-4 transition hover:opacity-70" style={{ fontSize: 13, color: MUTED }}>
-                      Simulate call
-                    </button>
-                  )}
-                  <button type="button" onClick={() => setLimited((l) => !l)} className="underline underline-offset-4 transition hover:opacity-70" style={{ fontSize: 13, color: MUTED }}>
-                    {limited ? "Back to the form" : "Simulate limit reached"}
+                  <button type="button" onClick={simulateCall} className="underline underline-offset-4 transition hover:opacity-70" style={{ fontSize: 13, color: MUTED }}>
+                    Simulate call
                   </button>
                   <span style={{ fontSize: 13, color: "#b0b0b0" }}>(dev only, no real call)</span>
                 </div>
@@ -508,42 +475,6 @@ function CallView({
 }
 
 /* ── Pieces ────────────────────────────────────────────────────────────── */
-
-/** Out of attempts: a friendly nudge to ask for another go instead of an error. */
-function UsedUp({ phone }: { phone: string }) {
-  const { copied, copy } = useCopyEmail();
-  const body = [
-    "Hi Siya,",
-    "",
-    "I tried the AI phone ordering demo on your portfolio and would love another go.",
-    `My number: ${phone || "(the number I used)"}`,
-  ].join("\n");
-  const href = `mailto:${EMAIL}?subject=${encodeURIComponent("Another try at the AI phone ordering demo")}&body=${encodeURIComponent(body)}`;
-  return (
-    <div className="flex flex-col items-start" style={{ gap: 24 }}>
-      <Bubble from="ai">
-        That&rsquo;s your one call for this demo. Want another go? Ask Siya and I&rsquo;ll call you again.
-      </Bubble>
-      <div className="flex w-full flex-col items-center" style={{ gap: 12 }}>
-        <a href={href} className={`flex w-full items-center justify-center ${PILL_CLASS}`} style={{ ...PILL, fontWeight: 500 }}>
-          Email Siya for another try
-        </a>
-        {/* mailto needs a mail app; without one (private windows, no handler)
-            the click does nothing, so the address can be copied too — the
-            same fallback the password gate uses. */}
-        <p style={{ fontSize: 12, color: MUTED }}>
-          You&rsquo;ll get a reply with a fresh attempt. No mail app?{" "}
-          <button type="button" onClick={copy} className="underline underline-offset-4 transition hover:text-[#202020]">
-            {copied ? "Email copied!" : "Copy my email"}
-          </button>
-          <span className="sr-only" role="status" aria-live="polite">
-            {copied ? `${EMAIL} copied to clipboard` : ""}
-          </span>
-        </p>
-      </div>
-    </div>
-  );
-}
 
 /** The status dot: breathes in and out while the call is live, settles when it's over. */
 function BlinkDot({ live }: { live: boolean }) {

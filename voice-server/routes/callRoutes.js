@@ -7,8 +7,8 @@
 //   GET  /api/calls/:id  → status, outcome, ETA and the live transcript
 //
 // Guardrails, in order: kill switch, allowed origin, consent, North American
-// number (no toll-free / premium), one call at a time, per-number and daily
-// caps. Twilio's timeLimit hangs up anything that runs long.
+// number (no toll-free / premium), one call at a time, a daily spend cap.
+// Twilio's timeLimit hangs up anything that runs long.
 // =============================================================================
 
 import express        from 'express';
@@ -20,10 +20,9 @@ import {
     CALL_LANGUAGE,
     CALLS_ENABLED,
     ALLOWED_ORIGINS,
-    DAILY_CALL_CAP,
-    PER_NUMBER_DAILY_CAP,
+    DAILY_BUDGET_USD,
+    COST_PER_MIN_USD,
     CALL_TIME_LIMIT_S,
-    BONUS_NUMBERS,
 }                            from '../config/env.js';
 import { orders, callOrders, sessionState } from '../state/store.js';
 import { debugLog }          from '../services/debugLogger.js';
@@ -32,25 +31,21 @@ import { normalisePhone }  from '../utils/phone.js';
 
 const router = express.Router();
 
-// In-memory daily counters. ponytail: resets on restart; good enough for a
-// portfolio demo, move to a store (Redis/KV) if it ever gets real traffic.
-let day = '';
-let dailyTotal = 0;
-const perNumber = new Map();
-function countToday(phone) {
-    const today = new Date().toISOString().slice(0, 10);
-    if (today !== day) { day = today; dailyTotal = 0; perNumber.clear(); }
-    return { total: dailyTotal, mine: perNumber.get(phone) ?? 0 };
-}
-
-// How many extra calls each number has been granted (one per listing).
-const bonus = new Map();
-for (const raw of BONUS_NUMBERS) {
-    const n = normalisePhone(raw);
-    if (n) bonus.set(n, (bonus.get(n) ?? 0) + 1);
-}
-
 const TERMINAL = new Set(['completed', 'failed', 'busy', 'no-answer', 'canceled']);
+
+// Twilio bills whole minutes, so a call costs ceil(minutes) × the rate.
+const callCost = (seconds) => Math.ceil(seconds / 60) * COST_PER_MIN_USD;
+
+// Today's spend (UTC), read from Twilio's own call log so a restart or a
+// Render sleep can't reset it. A call still running counts at its full limit.
+async function spentToday() {
+    const midnight = new Date(new Date().toISOString().slice(0, 10));
+    const calls = await twilioClient.calls.list({ from: TWILIO_PHONE_NUMBER, startTimeAfter: midnight });
+    return calls.reduce((sum, c) =>
+        sum + callCost(c.status === 'completed' ? Number(c.duration) || 0
+            : TERMINAL.has(c.status) ? 0 : CALL_TIME_LIMIT_S), 0);
+}
+
 function lineBusy() {
     const s = sessionState.current;
     if (!s) return false;
@@ -81,10 +76,14 @@ router.post('/api/calls', async (req, res) => {
 
     if (lineBusy()) return res.status(409).json({ ok: false, error: 'line_busy' });
 
-    const { total, mine } = countToday(phone);
-    if (total >= DAILY_CALL_CAP)        return res.status(429).json({ ok: false, error: 'daily_cap' });
-    if (mine >= PER_NUMBER_DAILY_CAP + (bonus.get(phone) ?? 0)) {
-        return res.status(429).json({ ok: false, error: 'number_cap' });
+    try {
+        if (await spentToday() + callCost(CALL_TIME_LIMIT_S) > DAILY_BUDGET_USD) {
+            return res.status(429).json({ ok: false, error: 'daily_cap' });
+        }
+    } catch (err) {
+        // Can't see the spend, so don't risk it.
+        console.error(`[call] ❌ spend check failed: ${err.message}`);
+        return res.status(503).json({ ok: false, error: 'calls_disabled' });
     }
 
     const orderId = randomUUID();
@@ -126,9 +125,6 @@ router.post('/api/calls', async (req, res) => {
             statusCallbackEvent:  ['initiated', 'ringing', 'answered', 'completed'],
             timeLimit:            CALL_TIME_LIMIT_S,
         });
-
-        dailyTotal += 1;
-        perNumber.set(phone, mine + 1);
 
         const updated = { ...order, callStatus: 'calling', callSid: call.sid };
         orders.set(orderId, updated);

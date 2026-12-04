@@ -35,8 +35,7 @@ The card reads `NEXT_PUBLIC_VOICE_SERVER_URL` from the portfolio's `.env.local`.
 | Phone | +1 North American numbers only. Toll-free and premium-rate numbers are refused. |
 | Consent | The visitor must tick "this is my number". |
 | Line | One call at a time. Other visitors get "line busy". |
-| Caps | `PER_NUMBER_DAILY_CAP` (1, which the card's "1 call per visitor" line promises) and `DAILY_CALL_CAP` (5), in memory. |
-| Extra tries | When a visitor emails for another go, add their number to `BONUS_NUMBERS` and restart. Each listing gives one more call that day. |
+| Spend cap | `DAILY_BUDGET_USD` (5). Before each call the server reads today's (UTC) calls from Twilio and prices them at `COST_PER_MIN_USD` (0.35, Twilio + OpenAI) per billed minute, a running call at its full `CALL_TIME_LIMIT_S`. If the new call's worst case would pass the budget, it's refused. No per-visitor limit. |
 | Length | `CALL_TIME_LIMIT_S` (150). Twilio hangs up after this. |
 | Webhooks | Every `/twilio/*` request must carry a valid Twilio signature. |
 | Speech | The browser sends menu ids only. Item names come from `menu.js`, so nobody can make the AI read out arbitrary text. |

@@ -64,16 +64,12 @@ export const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS
     || 'http://localhost:3000,https://siyayang.xyz,https://www.siyayang.xyz')
     .split(',').map((o) => o.trim()).filter(Boolean);
 
-// Caps, reset daily (server time). Twilio's own timeLimit ends long calls.
-export const DAILY_CALL_CAP       = Number(process.env.DAILY_CALL_CAP || 5);
-export const PER_NUMBER_DAILY_CAP = Number(process.env.PER_NUMBER_DAILY_CAP || 1);
-export const CALL_TIME_LIMIT_S    = Number(process.env.CALL_TIME_LIMIT_S || 150);
-
-// Extra attempts granted by hand (a visitor emails for another try). Comma-
-// separated numbers in any format; each listing is one more call per day.
-// Re-read on restart.
-export const BONUS_NUMBERS = (process.env.BONUS_NUMBERS || '')
-    .split(',').map((n) => n.trim()).filter(Boolean);
+// Spend cap: calls stop once today's estimated cost (UTC day) would pass the
+// budget. COST_PER_MIN_USD covers Twilio + OpenAI Realtime per billed minute;
+// keep it on the high side. Twilio's own timeLimit ends long calls.
+export const DAILY_BUDGET_USD  = Number(process.env.DAILY_BUDGET_USD || 5);
+export const COST_PER_MIN_USD  = Number(process.env.COST_PER_MIN_USD || 0.35);
+export const CALL_TIME_LIMIT_S = Number(process.env.CALL_TIME_LIMIT_S || 150);
 
 // Set to "false" only for local tunnels whose URL doesn't match what Twilio
 // signs; leave on in production.
